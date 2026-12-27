@@ -11,11 +11,12 @@ globalThis.Abif = (() => {
     run: ['CTID', 'CTNM', 'RunN', 'RGNm', 'RGCm', 'PROJ', 'PRJT'],
     date: ['RUND', 'RUNT', 'BCTS'],
     machine: ['MCHN', 'HCFG4', 'SMLt', 'SMED'],
+    analysis: ['PEAK', 'STAT', 'PRMS', 'SdCs', 'SdIC', 'LANS'], // GeneScan results; these hold stray pieces of computer memory
     unknown: [],
     well: ['TUBE', 'LANE'],
     protocol: ['RPrN', 'RMdN', 'RMdX', 'MODF', 'APrN', 'APrX', 'APFN', 'ANME', 'PANL', 'STYP', 'StdF', 'SnpS', 'MTXF', 'LAST'],
   };
-  const ON = ['sample', 'person', 'run', 'date', 'machine', 'unknown']; // removed unless the user says otherwise
+  const ON = ['sample', 'person', 'run', 'date', 'machine', 'analysis', 'unknown']; // removed unless the user says otherwise
   const TECHNICAL = new Set(['APXV', 'APrV', 'CCDF', 'CpEP', 'DyeB', 'DyeN', 'DyeS', 'DySN', 'EVNT', 'FTab', 'FVoc', 'FWO_', 'Feat', 'GTyp', 'HCFG',
     'MODL', 'P2BA', 'PBAS', 'PCON', 'PDMF', 'PTYP', 'RMXV', 'RMdV', 'RPrV', 'Rate', 'SPAC', 'SVER', 'phCH', 'phDY']);
   const BASES = new Set(['PBAS', 'P2BA', 'PCON']); // sequence and quality, not words
@@ -43,6 +44,7 @@ globalThis.Abif = (() => {
       return { name: latin1(u8.subarray(at, at + 4)), num: dv.getInt32(at + 4), type: dv.getInt16(at + 8), esize: dv.getInt16(at + 10),
         n: dv.getInt32(at + 12), data: u8.subarray(where, where + size) };
     });
+    if (tags.some((t) => t.name === 'DATA' && !NUMBERS.has(t.type))) throw fail('hid', 'encrypted measurements, as in .hid files');
     return { version: dv.getInt16(4), tags, loose: looseBytes(u8, used) };
   }
 
@@ -89,6 +91,7 @@ globalThis.Abif = (() => {
     return (latin1(d).match(/[ -~]{4,}/g) || []).join(' ');
   }
 
+  const isText = (t) => [CHAR, PSTRING, CSTRING].includes(t.type);
   const key = (t) => (GROUP.has(t.name + t.num) ? t.name + t.num : t.name);
   /** Group of a field, or null for measurements and technical settings that always stay. */
   function group(t) {
@@ -105,7 +108,7 @@ globalThis.Abif = (() => {
   function blank(t, code) {
     const put = (data, n = data.length) => ({ ...t, data, n });
     const text = (s) => put(t.type === PSTRING ? pstring(s) : t.type === CSTRING ? ascii(s + '\0') : ascii(s));
-    if (NAME.has(t.name) && [PSTRING, CSTRING, CHAR].includes(t.type)) return text(code);
+    if (NAME.has(t.name) && isText(t)) return text(code);
     if (t.type === DATE) return put(Uint8Array.of(7, 208, 1, 1), t.n); // 1 January 2000: software may refuse a date of zero
     if (t.type === TIME) return put(new Uint8Array(4), t.n);
     if (t.name === 'BCTS' && t.type === PSTRING) return text('2000-01-01 00:00:00 +00:00');
@@ -129,8 +132,8 @@ globalThis.Abif = (() => {
     for (const t of file.tags) {
       const g = group(t), on = isOn(t, choice), now = on ? blank(t, code) : t;
       if (now) tags.push(now);
-      if (g) rows.push({ tag: t.name + t.num, key: key(t), group: g, on, was: show(t), now: now ? show(now) : null, scrambled: t.name === 'AUDT' });
-      if (on && ['sample', 'person', 'run', 'unknown'].includes(g) && t.name !== 'AUDT') {
+      if (g) rows.push({ tag: t.name + t.num, key: key(t), group: g, on, was: show(t), now: now ? show(now) : null, binary: t.type === 1 || t.type >= USER });
+      if (on && ['sample', 'person', 'run', 'machine', 'unknown'].includes(g) && isText(t)) {
         whole(show(t));
         if (g === 'sample' || g === 'person') show(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !COMMON.has(w.toLowerCase())).forEach((w) => needles.add(w));
       }

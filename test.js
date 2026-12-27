@@ -89,6 +89,18 @@ test('broken files give a readable reason', () => {
   assert.throws(() => read(bytes.subarray(0, bytes.length - 40)), { code: 'truncated' });
 });
 
+test('encrypted .hid content is refused, whatever the file is called', () => {
+  const data = { ...signal(1, 0), type: 2, esize: 1, n: 4000 };
+  assert.throws(() => read(make([p('SpNm', 1, 'x'), data])), { code: 'hid' });
+});
+
+test('old GeneScan results go, raw data stays', () => {
+  const peaks = { name: 'PEAK', num: 1, type: 1024, esize: 96, n: 1, data: Buffer.alloc(96, 'rest Jansen ') };
+  const { bytes, left } = clean(read(make([...tags({ ...person, fsa: true }), peaks])), 'S001');
+  assert.ok(!has(bytes, 'Jansen') && read(bytes).tags.some((t) => t.name === 'DATA'));
+  assert.deepEqual(left, []);
+});
+
 test('key list is safe to open in Excel', () => {
   assert.equal(csv([['=1+1', 'a"b']], ';'), '\ufeff"\'=1+1";"a""b"\r\n');
 });

@@ -30,6 +30,7 @@ async function add(list) {
   bad = [];
   for (const { name, bytes } of list) {
     if (files.some((f) => f.old === name && same(f.bytes, bytes))) { dup++; continue; }
+    if (/\.hid$/i.test(name)) { bad.push([name, 'hid']); continue; }
     try {
       const file = Abif.read(bytes), sample = Abif.sampleName(file);
       files.push({ old: name, bytes, file, name: sample, id: sample || `\0${nextId++}` });
@@ -42,7 +43,7 @@ async function add(list) {
   recompute();
 }
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-const wanted = (name) => /\.(ab1|abi|fsa)$/i.test(name);
+const wanted = (name) => /\.(ab1|abi|fsa|hid)$/i.test(name); // .hid only to say why it is refused
 const load = async (list) => add(await Promise.all([...list].filter((f) => wanted(f.name)).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
 
 // ---------- save ----------
@@ -113,13 +114,13 @@ function renderFields() {
   const once = (list) => [...new Set(list)].map(short).join(', ');
   const body = [];
   for (const g of Abif.groups) {
-    const keys = [...byKey].filter(([, r]) => r[0].group === g && r.some((x) => x.was || x.scrambled));
+    const keys = [...byKey].filter(([, r]) => r[0].group === g && r.some((x) => x.was || x.binary));
     if (keys.length) body.push(el('tr', { className: 'group' }, el('th', { colSpan: 4, scope: 'colgroup' }, groupOf({ group: g }))));
     for (const [key, list] of keys) {
       const id = 'f_' + key, on = list[0].on;
       const box = el('input', { type: 'checkbox', checked: on, id });
       box.onchange = () => { choice.set(key, box.checked); recompute(); $(id).focus(); };
-      const was = list[0].scrambled ? el('i', {}, t('scrambled')) : once(list.map((r) => r.was));
+      const was = list[0].binary ? el('i', {}, t('binary')) : once(list.map((r) => r.was));
       const now = !on ? el('span', { className: 'dim' }, t('same')) : list[0].now === null ? el('i', {}, t('gone')) : once(list.map((r) => r.now)) || el('i', {}, t('empty'));
       const flag = left.some((x) => x.key === key);
       body.push(el('tr', { className: flag ? 'flag' : '' }, el('td', {}, box), el('td', {}, el('label', { htmlFor: id }, fieldName(key) || key, ' ', el('code', {}, key))),

@@ -31,11 +31,12 @@ Installeren is niet nodig. Op het startscherm staat een verzonnen voorbeeld.
 | Plaat en run | `CTID` `CTNM` `RunN` `RGNm` `RGCm` `PROJ` `PRJT` | verwijderen |
 | Datum en tijd | `RUND` `RUNT` `BCTS` | 1 januari 2000, 00:00:00 |
 | Apparaat | `MCHN` `HCFG4` `SMLt` `SMED` | verwijderen |
+| Oude analyse in GeneScan | `PEAK` `STAT` `PRMS` `SdCs` `SdIC` `LANS` | verwijderen |
 | Onbekende tekstvelden | alles wat het programma niet kent | verwijderen |
 | Plek op de plaat | `TUBE` `LANE` | laten staan |
 | Protocollen en instellingen | onder andere `RPrN` `APrN` `APrX` `ANME` `PANL` | laten staan |
 
-De betekenis van de velden komt uit de documentatie van [Bio::Trace::ABIF](https://metacpan.org/pod/Bio::Trace::ABIF). De metingen, basen en kwaliteitswaarden veranderen niet.
+De betekenis van de velden komt uit de documentatie van [Bio::Trace::ABIF](https://metacpan.org/pod/Bio::Trace::ABIF). De metingen, basen en kwaliteitswaarden veranderen niet. De oude GeneScan-analyse gaat weg, omdat daar resten computergeheugen in kunnen staan.
 
 ## Waar je op moet letten
 
@@ -43,8 +44,8 @@ De betekenis van de velden komt uit de documentatie van [Bio::Trace::ABIF](https
 - Deel de sleutellijst niet. Voor wie die lijst heeft, zijn de gegevens [gepseudonimiseerd en niet anoniem](https://gdpr-info.eu/recitals/no-26/).
 - De controle zoekt naar de verwijderde tekst zelf. Een bijnaam of afkorting in een ander veld herkent hij niet.
 - Technische velden zoals de kleurstoffen en de softwareversie staan niet in de lijst. Ze worden wel gecontroleerd op verwijderde tekst.
-- Getest op 13 openbare bestanden, van onder andere de ABI 310, 3130xl en 3730, met Biopython. Niet getest met GeneMapper of Sequencing Analysis. Probeer daar eerst één bestand.
-- `.hid`-bestanden worden niet geopend.
+- Getest op 62 openbare `.ab1`- en `.fsa`-bestanden, van onder andere de ABI 310, 3130xl en 3730, met Biopython. Niet getest met GeneMapper of Sequencing Analysis. Probeer daar eerst één bestand.
+- `.hid`-bestanden worden geweigerd, omdat daar ook een versleutelde kopie van de gegevens in zit.
 
 ## Voor ontwikkelaars
 
