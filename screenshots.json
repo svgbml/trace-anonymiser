@@ -1,0 +1,11 @@
+{
+  "build": "node build.js",
+  "page": "dist/Trace-Anonymiser.html",
+  "shots": [
+    {
+      "name": "overview",
+      "alt": "Trace-anonimiseerder met het verzonnen voorbeeld: de nieuwe bestandsnamen en de velden die worden verwijderd",
+      "steps": [{ "click": "#example" }]
+    }
+  ]
+}
