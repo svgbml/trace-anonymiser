@@ -6,6 +6,10 @@ Je bestanden blijven op je eigen computer. Het programma maakt geen verbinding m
 
 *English: removes sample names and other identifying fields from `.ab1` and `.fsa` files. Runs offline in your browser; use the English button at the bottom left.*
 
+<!-- screenshots:start -->
+<img src="docs/screenshots/overview.png" alt="Trace-anonimiseerder met het verzonnen voorbeeld: de nieuwe bestandsnamen en de velden die worden verwijderd" width="1200">
+<!-- screenshots:end -->
+
 ## Gebruiken
 
 1. Download `Trace-Anonymiser.html` bij [Releases](../../releases/latest).
