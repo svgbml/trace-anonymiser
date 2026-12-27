@@ -2,7 +2,7 @@
 
 Haalt samplenamen en andere herkenbare gegevens uit `.ab1`- en `.fsa`-bestanden. Alleen het bestand hernoemen is niet genoeg, want de [samplenaam staat ook in het bestand zelf](https://support.mrcholland.com/kb/articles/102). Dat geldt ook voor de gebruiker, de plaat, de datum en het serienummer van het apparaat.
 
-Je bestanden blijven op je eigen computer. Het programma maakt geen verbinding met internet; de browser blokkeert dat.
+Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding met internet, tot je op *Leegmaken* klikt.
 
 *English: removes sample names and other identifying fields from `.ab1` and `.fsa` files. Runs offline in your browser; use the English button at the bottom left.*
 
@@ -42,6 +42,12 @@ Installeren is niet nodig. Op het startscherm staat een verzonnen voorbeeld.
 
 De betekenis van de velden komt uit de documentatie van [Bio::Trace::ABIF](https://metacpan.org/pod/Bio::Trace::ABIF). De metingen, basen en kwaliteitswaarden veranderen niet. De oude GeneScan-analyse gaat weg, omdat daar resten computergeheugen in kunnen staan.
 
+## Updates
+
+Zolang er geen bestand open is, kijkt het programma hoogstens één keer per dag bij GitHub of er een nieuwe versie is. Er gaat niets over je bestanden mee. Uitzetten kan bij *Uitleg*. Met *Bijwerken* vervangt het programma zichzelf in Chrome en Edge; in andere browsers download je zo het nieuwe bestand.
+
+Versie 1.0.0 heeft deze updater nog niet. Download de nieuwe versie dan één keer zelf.
+
 ## Waar je op moet letten
 
 - Het DNA-profiel of de sequentie zelf blijft staan en kan nog steeds naar een persoon leiden. Overleg met je begeleider voordat je echte casusdata deelt.
@@ -53,11 +59,11 @@ De betekenis van de velden komt uit de documentatie van [Bio::Trace::ABIF](https
 
 ## Voor ontwikkelaars
 
-Er zijn geen dependencies. `abif.js` leest, schoont en schrijft de bestanden, `app.js` is de interface, `text.js` bevat de teksten en `example.js` het verzonnen voorbeeld.
+Er zijn geen dependencies. `abif.js` leest, schoont en schrijft de bestanden, `app.js` is de interface, `text.js` bevat de teksten en `example.js` het verzonnen voorbeeld. `kit.js`, `kit-text.js` en `build.js` komen uit het gedeelde startpakket [tool-starter](https://github.com/svgbml/tool-starter), met onder andere de updater. Verander die daar en kopieer ze.
 
 ```
 node --test       # tests, met verzonnen bestanden
 node build.js     # maakt dist/Trace-Anonymiser.html
 ```
 
-Nieuwe versie uitbrengen: verhoog `VERSION` in `app.js`, bouw opnieuw en maak een release met dezelfde tag (bijvoorbeeld `v1.0.0`) en het bestand uit `dist`.
+Nieuwe versie uitbrengen: verhoog `version` in `tool.js` en start bij *Actions* de workflow *Release*. Die maakt de release en zet het programma op de branch `program`, waar de updater kijkt.

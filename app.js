@@ -1,15 +1,9 @@
 'use strict';
-const VERSION = '1.0.0'; // same as the release tag, without the v
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const recall = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } };
-let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
-const t = (key, vars = {}) => TEXT[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+// The shared parts ($, el, t, language, storage, download, updates) come from kit.js.
 const fieldName = (key) => TEXT[lang].tags[key];
 
 let files = []; // { old, size, file, name, id, code, result }
-let bad = [], current = null, message = null, nextId = 0;
+let bad = [], current = null, message = null, nextId = 0, unsaved = false; // unsaved: typed names that are not in a saved file yet
 const typed = new Map(); // sample id -> name typed by the user
 const choice = new Map(); // field -> remove or keep, where the user changed it
 
@@ -48,23 +42,19 @@ const load = async (list) => add(await Promise.all([...list].filter((f) => wante
 
 // ---------- save ----------
 
-function download(name, parts, type = 'application/octet-stream') {
-  const a = el('a', { href: URL.createObjectURL(new Blob(parts, { type })), download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-}
 const newNames = () => Abif.fileNames(files);
 function save() {
   const names = newNames();
-  if (files.length === 1) download(names[0], [files[0].result.bytes]);
-  else download(lang === 'nl' ? 'geanonimiseerd.zip' : 'anonymised.zip', Abif.zip(files.map((f, i) => ({ name: names[i], data: f.result.bytes }))));
+  if (files.length === 1) download(names[0], files[0].result.bytes, 'application/octet-stream');
+  else download(lang === 'nl' ? 'geanonimiseerd.zip' : 'anonymised.zip', new Blob(Abif.zip(files.map((f, i) => ({ name: names[i], data: f.result.bytes })))), 'application/zip');
+  unsaved = false;
   message = ['saved', { n: files.length === 1 ? t('count1') : t('count', { n: files.length }) }];
   renderStatus();
 }
 function saveKey() {
   const names = newNames();
   download(lang === 'nl' ? 'sleutellijst_NIET_DELEN.csv' : 'key_list_DO_NOT_SHARE.csv',
-    [Abif.csv([TEXT[lang].keyHead, ...files.map((f, i) => [f.old, f.name, names[i], f.code])], lang === 'nl' ? ';' : ',')], 'text/csv');
+    Abif.csv([TEXT[lang].keyHead, ...files.map((f, i) => [f.old, f.name, names[i], f.code])], lang === 'nl' ? ';' : ','));
   message = ['savedKey'];
   renderStatus();
 }
@@ -93,7 +83,7 @@ function renderNames() {
   $('nameRows').replaceChildren(...files.map((f, i) => {
     const input = el('input', { type: 'text', value: f.code, maxLength: 60, spellcheck: false, autocomplete: 'off', id: 'code' + i });
     input.setAttribute('aria-label', t('codeFor', { s: f.old }));
-    input.onchange = () => { const c = Abif.safe(input.value); if (c) typed.set(f.id, c); else typed.delete(f.id); recompute(); };
+    input.onchange = () => { const c = Abif.safe(input.value); unsaved = true; if (c) typed.set(f.id, c); else typed.delete(f.id); recompute(); };
     const pick = el('button', { type: 'button', className: 'link', onclick: () => { current = f; $('fieldPane').scrollTop = 0; renderNames(); renderFields(); $('nameRows').querySelector('[aria-current=true] button').focus(); } }, f.old);
     const row = el('tr', {}, el('td', {}, pick), el('td', { className: f.name ? '' : 'dim' }, f.name || t('noName')),
       el('td', {}, input, ...(twice.has(f.code.toLowerCase()) ? [el('small', { className: 'warn' }, t('twice'))] : [])),
@@ -136,32 +126,24 @@ function renderFields() {
     return li;
   }));
 }
-function renderText() {
-  document.documentElement.lang = lang;
-  document.title = t('app');
-  document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
-  $('lang').textContent = t('other');
-  $('lang').lang = lang === 'nl' ? 'en' : 'nl';
-  $('limits').replaceChildren(...TEXT[lang].limits.map((x) => el('li', {}, x)));
-  $('network').textContent = t('network', { v: VERSION });
-  render();
-}
 
 // ---------- controls ----------
 
-for (const id of ['files', 'folder']) $(id).onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; await load(list); };
+for (const id of ['files', 'folder']) $(id).onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await load(list); } };
 $('example').onclick = () => add(Example.run());
 $('prefix').value = 'sample_';
 $('prefix').onchange = () => { $('prefix').value = Abif.safe($('prefix').value); if (files.length) recompute(); };
 $('save').onclick = save;
 $('saveKey').onclick = saveKey;
-$('clear').onclick = () => {
-  if (typed.size && !confirm(t('sureClear'))) return;
-  files = []; bad = []; current = null; message = null; typed.clear(); choice.clear(); render();
-};
-$('help').onclick = () => $('about').showModal();
-$('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); }); // Clear and an update both reload the page
 
+// Chrome and Edge refuse the older way (walk) on a page that was opened from disk, so handles come first.
+async function walkHandle(handle) {
+  if (handle.kind === 'file') return [await handle.getFile()];
+  const out = [];
+  for await (const child of handle.values()) out.push(...await walkHandle(child));
+  return out;
+}
 async function walk(entry) {
   if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
   const reader = entry.createReader(), out = [];
@@ -178,7 +160,18 @@ addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false)
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', async (e) => {
   e.preventDefault(); depth = 0; hint(false);
-  const plain = [...e.dataTransfer.files], entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
-  try { await load((await Promise.all(entries.map(walk))).flat()); } catch { await load(plain); }
+  const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file'); // read them all before the first await
+  if (!items.length) return;
+  seal();
+  const ways = items.map((i) => [i.getAsFileSystemHandle?.(), i.webkitGetAsEntry?.(), i.getAsFile()]);
+  let missed = false;
+  const lists = await Promise.all(ways.map(async ([handle, entry, file]) => {
+    try { return await walkHandle(await handle); } catch { /* Firefox and Safari have no handles */ }
+    try { return await walk(entry); } catch { /* a single file still works below */ }
+    if (entry?.isDirectory !== false) { missed = true; return []; }
+    return [file];
+  }));
+  await load(lists.flat());
+  if (missed) { message = ['dropFailed']; renderStatus(); }
 });
-renderText();
+start();
