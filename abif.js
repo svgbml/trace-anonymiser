@@ -133,7 +133,7 @@ globalThis.Abif = (() => {
       const g = group(t), on = isOn(t, choice), now = on ? blank(t, code) : t;
       if (now) tags.push(now);
       if (g) rows.push({ tag: t.name + t.num, key: key(t), group: g, on, was: show(t), now: now ? show(now) : null, binary: t.type === 1 || t.type >= USER });
-      if (on && ['sample', 'person', 'run', 'machine', 'unknown'].includes(g) && isText(t)) {
+      if (on && ['sample', 'person', 'run', 'machine', 'unknown'].includes(g) && isText(t) && !['SMLt', 'SMED'].includes(t.name)) { // a polymer lot is often just 'POP6'
         whole(show(t));
         if (g === 'sample' || g === 'person') show(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !COMMON.has(w.toLowerCase())).forEach((w) => needles.add(w));
       }
