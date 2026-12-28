@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://raw.githubusercontent.com/svgbml/trace-anonymiser/program/; form-action 'none'; base-uri 'none'">
+<title>Trace Anonymiser</title>
+<link rel="icon" href="data:,">
+<style>
+/* Same family as Sanger Rebasecaller: petrol frame, white work surface; mint = fine, amber = check this. */
+:root { color-scheme:light dark;
+  --petrol:light-dark(#103840,#0b262c); --petrol-2:#1b4d57; --mint:#8fd6c4; --amber:#f2a93b;
+  --amber-ink:light-dark(#8a4b00,#f6bd66); --amber-wash:light-dark(#fdeccb,#3b2b10);
+  --page:light-dark(#fff,#13211f); --ink:light-dark(#13262c,#e6efef); --dim:light-dark(#4d626a,#a3b6ba); --mist:light-dark(#eef3f3,#1c2e2d); --rule:light-dark(#cbd6d8,#38504f);
+  --teal:light-dark(#0b6170,#7fd0c0); --act:light-dark(#0b6170,#8fd6c4); --act-ink:light-dark(#fff,#0b262c); --act-2:light-dark(#084a56,#b4e6d9); --focus:light-dark(#c66a00,#f2a93b);
+  --din:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",sans-serif }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--page); font:15px/1.5 "Segoe UI",system-ui,sans-serif }
+[hidden] { display:none !important }
+h1, h2, h3 { font-family:var(--din); font-weight:600; margin:0; line-height:1.2 }
+h1 { font-size:1.45rem }
+h2 { font-size:1.35rem }
+p { margin:0; max-width:70ch }
+button, .file, select, input[type=text] { font:inherit; min-height:44px; padding:.35rem .9rem; border:1px solid var(--rule); border-radius:4px; background:var(--page); color:var(--ink) }
+button, .file, select { cursor:pointer }
+button:hover { background:var(--mist); border-color:var(--teal) }
+button:disabled { color:var(--dim); background:var(--mist); border-style:dashed; cursor:not-allowed }
+.act { background:var(--act); border-color:var(--act); color:var(--act-ink) }
+.act:hover { background:var(--act-2) }
+a { color:var(--teal) }
+.check { display:flex; gap:.5rem; align-items:center; min-height:44px; cursor:pointer }
+.check input { width:1.2rem; height:1.2rem; accent-color:var(--teal) }
+:focus-visible, .file:focus-within { outline:3px solid var(--focus); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center }
+.dim { color:var(--dim) }
+.warn { color:var(--amber-ink); font-weight:600 }
+.good { color:var(--teal) }
+
+#side { background:var(--petrol); color:#fff; padding:1.1rem 1rem; display:flex; flex-direction:column; gap:1rem; min-width:0 }
+#side :focus-visible, #side .file:focus-within { outline-color:var(--amber) }
+#side .file { background:var(--mint); border-color:var(--mint); color:#103840; font-weight:600; display:flex; align-items:center; justify-content:center; position:relative }
+#side .file:hover { background:#b4e6d9 }
+#side .second, #side button, #side select { background:transparent; color:#fff; border-color:#5e858d; font-weight:400 }
+#side .second { margin-top:-.5rem }
+#side .second:hover, #side button:hover, #side select:hover { background:var(--petrol-2); border-color:var(--mint) }
+#side button:disabled { color:#a9c0c5 }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+#side label.pick { display:grid; gap:.25rem }
+#prefix { width:100% }
+#status { min-height:1.5em; color:#d9e7e9; overflow-wrap:anywhere }
+#bad { margin:0; padding-left:1.1rem; color:#ffc873; font-size:.925rem; overflow-wrap:anywhere }
+#side select option { background:var(--petrol) }
+#side .end { margin-top:auto; display:grid; gap:.75rem }
+#side .end button { flex:1 1 auto; padding-inline:.6rem }
+
+main { display:flex; flex-direction:column; min-width:0; min-height:0 }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem 1.25rem; background:var(--amber-wash); border-bottom:1px solid var(--amber) }
+#update p { flex:1 1 18rem }
+#work { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; flex:1 }
+#head { display:flex; flex-wrap:wrap; gap:.6rem 1.5rem; align-items:center; justify-content:space-between; padding:.9rem 1.25rem; border-bottom:1px solid var(--rule) }
+#panes { display:grid; min-height:0 }
+.pane { padding:1rem 1.25rem; display:grid; gap:.6rem; align-content:start; min-width:0; overflow:auto }
+#fieldPane { background:var(--mist) }
+.pane h2 { overflow-wrap:anywhere }
+.scroll { overflow-x:auto }
+table { border-collapse:collapse; width:100% }
+th, td { text-align:left; padding:.3rem .8rem .3rem 0; vertical-align:top; overflow-wrap:anywhere }
+thead th { font-weight:600; white-space:nowrap }
+tbody tr { border-top:1px solid var(--rule) }
+#nameRows td { vertical-align:middle }
+#nameRows input { width:100%; min-width:8rem }
+#nameRows small { display:block }
+#nameRows [aria-current=true] { background:var(--mist); box-shadow:inset 4px 0 0 var(--teal) }
+#nameRows td:first-child { padding-left:.7rem }
+#nameRows td:last-child { white-space:nowrap }
+#fieldRows td:nth-child(2) { overflow-wrap:normal; min-width:9.5rem }
+.scroll table { min-width:33rem }
+.link { border:0; padding:.2rem 0; background:none; color:var(--teal); text-align:left; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere }
+.link:hover { background:none; text-decoration-thickness:2px }
+.group th { padding-top:1rem; font:600 1.05rem/1.3 var(--din) }
+.group { border-top:0 !important }
+#fieldRows td:first-child { width:2.2rem }
+#fieldRows input { width:1.2rem; height:1.2rem; margin:.15rem 0 0; accent-color:var(--teal); cursor:pointer }
+#fieldRows label { cursor:pointer }
+#fieldRows code { font:.85em Consolas,ui-monospace,Menlo,monospace; color:var(--dim) }
+.was { text-decoration:line-through; text-decoration-color:var(--dim) }
+.flag { background:var(--amber-wash) }
+#left { background:var(--amber-wash); border:1px solid var(--amber); border-radius:4px; padding:.7rem .9rem }
+#leftList { margin:.3rem 0 0; padding-left:1.1rem; display:grid; gap:.4rem }
+
+#start { padding:clamp(1.25rem,5vw,4rem); display:grid; gap:1.5rem; align-content:center; flex:1 }
+#start h2 { font-size:clamp(1.9rem,4.2vw,3.2rem); line-height:1.08; max-width:18ch }
+#start p { font-size:1.1rem }
+#hint { position:fixed; inset:0; z-index:2; display:grid; place-items:center; background:rgba(16,56,64,.92); color:#fff; font:600 2rem var(--din); pointer-events:none }
+dialog { border:0; border-radius:6px; padding:1.5rem; max-width:min(44rem,92vw); color:var(--ink); background:var(--page) }
+dialog::backdrop { background:rgba(16,56,64,.7) }
+dialog h3 { font-size:1.15rem; margin:1rem 0 .3rem }
+dialog ul { margin:0; padding-left:1.2rem }
+dialog form { margin-top:1rem }
+
+@media (min-width:900px) {
+  body { display:grid; grid-template-columns:17rem minmax(0,1fr); height:100dvh }
+  #side { height:100dvh; overflow:auto }
+  main { height:100dvh; overflow:auto }
+}
+@media (min-width:1250px) {
+  main { overflow:hidden }
+  #panes { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+}
+@media (max-width:899px) { #head, .pane { padding-left:.75rem; padding-right:.75rem } #nameRows input { min-width:7rem } }
+</style>
+</head>
+<body>
+<aside id="side">
+  <h1 data-t="app"></h1>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" accept=".ab1,.abi,.fsa" multiple></label>
+  <label class="file second"><span data-t="folder"></span><input type="file" id="folder" webkitdirectory></label>
+  <label class="pick"><span data-t="prefix"></span><input type="text" id="prefix" maxlength="40" spellcheck="false" autocomplete="off"></label>
+  <p id="status" role="status"></p>
+  <ul id="bad"></ul>
+  <div class="end">
+    <label class="pick"><span data-t="theme"></span><select id="theme"></select></label>
+    <div class="row">
+    <button type="button" id="clear" data-t="clear"></button>
+    <button type="button" id="help" data-t="help"></button>
+    <button type="button" id="lang"></button>
+    </div>
+  </div>
+</aside>
+<main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
+  <section id="start">
+    <h2 data-t="startTitle"></h2>
+    <p data-t="startText"></p>
+    <div class="row"><button type="button" id="example" class="act" data-t="example"></button><span class="dim" data-t="privacy"></span></div>
+  </section>
+  <div id="work" hidden>
+    <div id="head">
+      <p id="verdict" role="status"></p>
+      <div class="row">
+        <button type="button" id="save" class="act" data-t="save"></button>
+        <button type="button" id="saveKey" data-t="saveKey"></button>
+      </div>
+    </div>
+    <div id="panes">
+      <section class="pane">
+        <h2 data-t="names"></h2>
+        <p class="dim" data-t="namesText"></p>
+        <div class="scroll"><table><thead><tr><th data-t="file" style="padding-left:.7rem"></th><th data-t="sample"></th><th data-t="code"></th><th></th></tr></thead><tbody id="nameRows"></tbody></table></div>
+      </section>
+      <section class="pane" id="fieldPane">
+        <h2 id="fileName"></h2>
+        <p class="dim"><span data-t="fields"></span>. <span data-t="fieldsText"></span></p>
+        <div id="left" hidden><p data-t="left"></p><ul id="leftList"></ul></div>
+        <p id="loose" hidden></p>
+        <div class="scroll"><table><thead><tr><th></th><th data-t="field"></th><th data-t="was"></th><th data-t="now"></th></tr></thead><tbody id="fieldRows"></tbody></table></div>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script>
+'use strict';
+// Everything that differs per tool and is needed in more than one place.
+const TOOL = {
+  id: 'trace-anonymiser',          // name of the repository; also the prefix for everything stored in the browser
+  version: '1.2.0',      // the release gets the same number, with a v in front
+  file: 'Trace-Anonymiser.html',      // the finished program in dist/
+  connect: [],  // addresses the tool gets data from; if empty, the browser blocks all internet once a file is open
+};
+if (typeof module !== 'undefined') module.exports = TOOL;
+</script>
+<script>
+'use strict';
+// Texts of the shared parts. The texts of the tool itself are in text.js; a text there with the same name wins.
+globalThis.KIT_TEXT = {
+  nl: {
+    other: 'English', help: 'Uitleg', close: 'Sluiten', clear: 'Leegmaken', release: 'Laat los om te openen', limitsTitle: 'Waar je op moet letten',
+    theme: 'Weergave', theme_system: 'Zoals het apparaat', theme_light: 'Licht', theme_dark: 'Donker',
+    networkTitle: 'Internet', networkSealed: 'Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding, tot je op Leegmaken klikt.',
+    networkOther: 'Het programma haalt gegevens op bij: {hosts}.', networkUpdates: 'Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is.', versionNow: 'Dit is versie {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Feedback geven op GitHub', feedbackText: 'Opent een bericht op GitHub met alleen de naam en versie van dit programma, je browser en de taal al ingevuld. Je leest het na en verstuurt het zelf. Daarvoor heb je een GitHub-account nodig, en iedereen kan het bericht lezen.',
+    feedbackWhat: '**Wat gaat er mis, of wat mis je?**', feedbackBefore: '**Wat deed je vlak daarvoor?**', feedbackPublic: '_Iedereen kan dit lezen. Zet er geen zaakgegevens, namen of eigen bestanden in._',
+    feedbackLang: 'Nederlands', feedbackFile: 'geopend als bestand', feedbackWeb: 'geopend op een website',
+    progressOpen: 'Naar mijn voortgang', progressText: 'zet deze totalen op één pagina met die van de andere oefentools. Ze blijven in je browser.',
+    updateNew: 'Versie {v} staat klaar; je gebruikt {now}. Klik op Bijwerken en kies dit programmabestand om het te vervangen.',
+    updateInstall: 'Bijwerken', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Zoek nu', updateAuto: 'Elke dag automatisch naar updates zoeken', updatePage: 'Alle versies op GitHub',
+    updateBusy: 'Bezig met zoeken.', updateNone: 'Je hebt de nieuwste versie.', updateFail: 'Zoeken lukte niet. Controleer je internetverbinding of probeer het later opnieuw.',
+    updateSealed: 'Er is een bestand open, dus internet is geblokkeerd. Klik eerst op Leegmaken.',
+    updateSaved: 'Versie {v} staat bij je downloads. Open dat bestand; het oude kun je weggooien.', updateWriteFail: 'Vervangen lukte niet. Download versie {v} via Uitleg, Alle versies op GitHub.',
+    updateDone: 'Bijgewerkt naar versie {v}.', updateElsewhere: 'Versie {v} is opgeslagen, maar dit is nog het oude bestand. Open het nieuwe.',
+  },
+  en: {
+    other: 'Nederlands', help: 'Help', close: 'Close', clear: 'Clear', release: 'Release to open', limitsTitle: 'Keep in mind',
+    theme: 'Appearance', theme_system: 'Same as device', theme_light: 'Light', theme_dark: 'Dark',
+    networkTitle: 'Internet', networkSealed: 'Your files stay on your own computer. As soon as you open a file, the browser blocks every connection, until you click Clear.',
+    networkOther: 'The program gets data from: {hosts}.', networkUpdates: 'The downloaded program asks GitHub at most once a day whether there is a new version.', versionNow: 'This is version {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Give feedback on GitHub', feedbackText: 'Opens a message on GitHub with only the name and version of this program, your browser and the language filled in. You read it and send it yourself. You need a GitHub account for that, and everyone can read the message.',
+    feedbackWhat: '**What goes wrong, or what is missing?**', feedbackBefore: '**What did you do just before that?**', feedbackPublic: '_Everyone can read this. Do not include case data, names or your own files._',
+    feedbackLang: 'English', feedbackFile: 'opened as a file', feedbackWeb: 'opened on a website',
+    progressOpen: 'To my progress', progressText: 'puts these totals on one page with those of the other practice tools. They stay in your browser.',
+    updateNew: 'Version {v} is ready; you are using {now}. Click Update and choose this program file to replace it.',
+    updateInstall: 'Update', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Check now', updateAuto: 'Check for updates automatically every day', updatePage: 'All versions on GitHub',
+    updateBusy: 'Checking.', updateNone: 'You have the latest version.', updateFail: 'Checking failed. Check your internet connection or try again later.',
+    updateSealed: 'A file is open, so internet is blocked. Click Clear first.',
+    updateSaved: 'Version {v} is in your downloads. Open that file; you can delete the old one.', updateWriteFail: 'Replacing failed. Download version {v} through Help, All versions on GitHub.',
+    updateDone: 'Updated to version {v}.', updateElsewhere: 'Version {v} is saved, but this is still the old file. Open the new one.',
+  },
+};
+</script>
+<script>
+'use strict';
+// Shared by all tools made from the starter kit: files, tables, language, theme, storage and updates.
+// Keep changes for one tool in app.js, so that this file stays the same everywhere.
+
+// ---------- without a screen (also used by test.js) ----------
+const Kit = {
+  // Reads comma, semicolon or tab separated text, with quotes, into rows of cells.
+  parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+    const sep = [';', '\t', ','].map((s) => [first.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endRow = () => { row.push(cell); if (row.length > 1 || row[0].trim()) rows.push(row); row = []; cell = ''; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else if (c === '"' && cell === '') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+      else cell += c;
+    }
+    if (cell || row.length) endRow();
+    return rows;
+  },
+  // Dutch Excel expects a semicolon and a decimal comma. Text that Excel would run as a formula gets an apostrophe.
+  toCsv(rows, lang) {
+    const nl = lang === 'nl', sep = nl ? ';' : ',';
+    const cell = (v) => {
+      if (typeof v === 'number') return nl ? String(v).replace('.', ',') : String(v);
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s) && Kit.number(s) === null) s = `'${s}`;
+      return /[";,\t\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
+  },
+  // '1.234,5', '1,234.5', '12,4' and '1e-3' become numbers; anything else becomes null.
+  // One separator is read as the decimal sign, so '1.234' is 1.234.
+  number(s) {
+    s = String(s).trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+    else if (/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(s) || /^[+-]?\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replaceAll(',', '');
+    else s = s.replace(',', '.');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  isNewer(a, b) { // is version a newer than version b?
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  },
+};
+globalThis.Kit = Kit;
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  // ---------- storage ----------
+  // All tools on svgbml.github.io share one storage, so every key starts with the name of the tool.
+  const recall = (key, fallback = null) => { try { return JSON.parse(localStorage.getItem(`${TOOL.id}:${key}`)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(`${TOOL.id}:${key}`, JSON.stringify(value)); return true; } catch { return false; } };
+
+  // ---------- language and theme ----------
+  let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
+  const all = (key) => TEXT[lang][key] ?? KIT_TEXT[lang][key];
+  const t = (key, vars = {}) => all(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const num = (n, digits = 2) => (n === null ? '' : n.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: digits }));
+  const themes = ['system', 'light', 'dark'];
+  let theme = recall('theme', 'system');
+  function setTheme() {
+    if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+  }
+  function renderText() {
+    document.documentElement.lang = lang;
+    document.title = t('app');
+    document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
+    $('lang').textContent = t('other');
+    $('lang').lang = lang === 'nl' ? 'en' : 'nl';
+    $('limits').replaceChildren(...all('limits').map((x) => el('li', {}, x)));
+    $('network').textContent = [TOOL.connect.length ? t('networkOther', { hosts: TOOL.connect.map((u) => new URL(u).host).join(', ') }) : t('networkSealed'), t('networkUpdates'), t('versionNow', { v: TOOL.version })].join(' ');
+    $('theme').replaceChildren(...themes.map((x) => el('option', { value: x }, t('theme_' + x))));
+    setTheme();
+    renderFeedback();
+    renderUpdate();
+    render(); // in app.js
+  }
+
+  // ---------- files ----------
+  function download(name, content, type = 'text/csv') {
+    const a = el('a', { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // UTF-8, or the older Windows encoding that Excel and many instruments still write.
+  async function readText(file) {
+    const bytes = await file.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  // Calls open(files) for the file button and for files dropped anywhere in the window.
+  function onFiles(open) {
+    let depth = 0;
+    const hint = (on) => { $('hint').hidden = !on; };
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    $('files').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await open(list); } };
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; hint(true); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; hint(false); const list = [...e.dataTransfer.files]; if (list.length) { seal(); await open(list); } });
+  }
+
+  // ---------- feedback ----------
+  // Fills in a new issue on GitHub. The person sees it there and sends it. Nothing from the person's files, answers or
+  // screen may go in here: only the name and version of the tool, the browser and the language.
+  function browserName(ua = navigator.userAgent) {
+    const [, name, v] = [['Edge', /Edg\w*\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]]
+      .map(([n, re]) => [re.test(ua), n, ua.match(re)?.[1]]).find(([ok]) => ok) ?? [];
+    const on = [['Android', /Android/], ['iPhone/iPad', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Macintosh/], ['Linux', /Linux|CrOS/]].find(([, re]) => re.test(ua))?.[0];
+    return [name ? `${name} ${v}` : '?', on].filter(Boolean).join(', ');
+  }
+  function feedbackUrl() {
+    const facts = [`${TOOL.id} ${TOOL.version}`, browserName(), t('feedbackLang'), t(location.protocol === 'file:' ? 'feedbackFile' : 'feedbackWeb')];
+    const body = `${t('feedbackWhat')}\n\n\n\n${t('feedbackBefore')}\n\n\n\n${t('feedbackPublic')}\n\n---\n${facts.join('\n')}\n`;
+    return `https://github.com/svgbml/${TOOL.id}/issues/new?body=${encodeURIComponent(body)}`;
+  }
+  const feedbackBox = el('div', { id: 'feedback' }); // the kit makes this itself, so index.html needs nothing for it
+  function renderFeedback() {
+    feedbackBox.replaceChildren(el('h3', {}, t('feedbackTitle')), el('p', {}, t('feedbackText')),
+      el('p', {}, el('a', { href: feedbackUrl(), target: '_blank', rel: 'noreferrer' }, t('feedbackOpen'))));
+    if (!feedbackBox.isConnected) $('updates').before(feedbackBox);
+  }
+
+  // ---------- progress of practice tools ----------
+  // Puts a link after an element that opens the page with the results of all practice tools.
+  // parts: [[name nl, name en, right, total], ...] in whole numbers, counted since the results were last cleared.
+  // points: the numbers are points instead of questions. Call it each time the results are drawn; without results it hides.
+  // Leave out a total whose parts are in the list too, or answers count twice. The part after # is not sent to a server.
+  const bothNames = (key) => [TEXT.nl[key], TEXT.en[key]];
+  const progressBox = el('p', { id: 'progressLink' });
+  function showProgress(after, parts, points = false) {
+    const p = parts.filter((x) => x[3] > 0);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ v: 1, t: TOOL.id, k: points ? 'p' : 'n', p }))));
+    const href = `https://svgbml.github.io/#voortgang=${code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    progressBox.replaceChildren(el('a', { href, target: '_blank', rel: 'noreferrer' }, t('progressOpen')), ` ${t('progressText')}`);
+    progressBox.hidden = !p.length;
+    if (!progressBox.isConnected) after.after(progressBox);
+  }
+
+  // ---------- updates ----------
+  // The release workflow puts the newest program and latest.json on the branch "program".
+  // Only for the downloaded file: a page on the web is always the newest version.
+  const canUpdate = location.protocol === 'file:';
+  const source = `https://raw.githubusercontent.com/svgbml/${TOOL.id}/program/`;
+  const releases = `https://github.com/svgbml/${TOOL.id}/releases/latest`;
+  let updateState = null, newest = null, later = false, sealed = false; // newest: { version, bytes }, downloaded and checked
+  const get = async (name) => {
+    const r = await fetch(source + name, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(r.status);
+    return r;
+  };
+  function renderUpdate() {
+    const vars = { v: newest?.version, now: TOOL.version };
+    $('update').hidden = !newest || later;
+    $('updateText').textContent = newest ? t(updateState === 'updateSaved' || updateState === 'updateWriteFail' ? updateState : 'updateNew', vars) : '';
+    $('updates').hidden = !canUpdate;
+    $('updateAuto').checked = recall('auto', true);
+    $('updateCheck').disabled = sealed || updateState === 'updateBusy';
+    $('updatePage').href = releases;
+    $('updateState').textContent = sealed && !newest ? t('updateSealed') : updateState ? t(updateState, vars) : '';
+  }
+  async function checkUpdate() {
+    updateState = 'updateBusy';
+    renderUpdate();
+    try {
+      const { version, sha256 } = await (await get('latest.json')).json();
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version');
+      remember('newest', version);
+      if (Kit.isNewer(version, TOOL.version)) {
+        const bytes = await (await get(`v${version}.html`)).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== sha256) throw new Error('incomplete download');
+        newest = { version, bytes };
+        later = false;
+        updateState = 'updateNew';
+      } else updateState = 'updateNone';
+    } catch { updateState = 'updateFail'; } // offline, no release yet, or an incomplete download
+    remember('checked', Date.now());
+    renderUpdate();
+  }
+  // Chrome and Edge can replace the program itself; other browsers save the new file as a download.
+  async function installUpdate() {
+    const { version, bytes } = newest;
+    if (!globalThis.showSaveFilePicker) {
+      download(TOOL.file, bytes, 'text/html');
+      updateState = 'updateSaved';
+      return renderUpdate();
+    }
+    try {
+      const own = decodeURIComponent(location.pathname.split('/').pop()) || TOOL.file;
+      const handle = await showSaveFilePicker({ id: 'program', startIn: 'downloads', suggestedName: own, types: [{ accept: { 'text/html': ['.html'] } }] });
+      const out = await handle.createWritable();
+      await out.write(bytes);
+      await out.close();
+      remember('installed', version);
+      location.reload(); // the same file, now with the new version in it
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the person closed the window
+      updateState = 'updateWriteFail';
+      renderUpdate();
+    }
+  }
+  // After this the browser refuses every connection until the page is loaded again.
+  // onFiles calls it; call it yourself when private data comes in another way, such as typing or pasting.
+  function seal() {
+    if (sealed || TOOL.connect.length) return;
+    sealed = true;
+    document.head.append(el('meta', { httpEquiv: 'Content-Security-Policy', content: "connect-src 'none'" }));
+    renderUpdate();
+  }
+
+  // ---------- start ----------
+  // app.js calls this once, after it has defined render().
+  function start() {
+    $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+    $('theme').onchange = () => { theme = $('theme').value; remember('theme', theme); setTheme(); };
+    $('help').onclick = () => $('about').showModal();
+    $('clear').onclick = () => location.reload(); // empties everything and allows the update check again
+    $('updateCheck').onclick = checkUpdate;
+    $('updateInstall').onclick = installUpdate;
+    $('updateLater').onclick = () => { later = true; renderUpdate(); };
+    $('updateAuto').onchange = () => remember('auto', $('updateAuto').checked);
+    renderText();
+    const installed = recall('installed'); // set just before the restart after an update
+    if (installed) {
+      remember('installed', null);
+      $('status').textContent = installed === TOOL.version ? t('updateDone', { v: installed }) : t('updateElsewhere', { v: installed });
+      if (installed !== TOOL.version) return;
+    }
+    const known = recall('newest') || TOOL.version;
+    if (canUpdate && recall('auto', true) && (Date.now() - recall('checked', 0) > 864e5 || Kit.isNewer(known, TOOL.version))) checkUpdate();
+  }
+  Object.assign(globalThis, { $, el, recall, remember, t, num, download, readText, onFiles, seal, start, showProgress, bothNames });
+  Object.defineProperty(globalThis, 'lang', { get: () => lang });
+}
+</script>
+<script>
+/* Finds and removes identifying fields in ABIF files (.ab1 and .fsa). No dependencies, no network.
+   Loaded as a classic script so index.html also works when opened from disk (file://).
+
+   Privacy by default: a text field that is not in the lists below counts as identifying.
+   The file is written from scratch, so loose bytes that no field points to are left behind. */
+globalThis.Abif = (() => {
+  'use strict';
+  const GROUPS = {
+    sample: ['SMPL', 'SpNm', 'CMNT', 'CTTL', 'LIMS', 'SPEC', 'UDEF'],
+    person: ['User', 'CTOw', 'CTow', 'RGOw', 'AUDT'],
+    run: ['CTID', 'CTNM', 'RunN', 'RGNm', 'RGCm', 'PROJ', 'PRJT'],
+    date: ['RUND', 'RUNT', 'BCTS'],
+    machine: ['MCHN', 'HCFG4', 'SMLt', 'SMED'],
+    analysis: ['PEAK', 'STAT', 'PRMS', 'SdCs', 'SdIC', 'LANS'], // GeneScan results; these hold stray pieces of computer memory
+    unknown: [],
+    well: ['TUBE', 'LANE'],
+    protocol: ['RPrN', 'RMdN', 'RMdX', 'MODF', 'APrN', 'APrX', 'APFN', 'ANME', 'PANL', 'STYP', 'StdF', 'SnpS', 'MTXF', 'LAST'],
+  };
+  const ON = ['sample', 'person', 'run', 'date', 'machine', 'analysis', 'unknown']; // removed unless the user says otherwise
+  const TECHNICAL = new Set(['APXV', 'APrV', 'CCDF', 'CpEP', 'DyeB', 'DyeN', 'DyeS', 'DySN', 'EVNT', 'FTab', 'FVoc', 'FWO_', 'Feat', 'GTyp', 'HCFG',
+    'MODL', 'P2BA', 'PBAS', 'PCON', 'PDMF', 'PTYP', 'RMXV', 'RMdV', 'RPrV', 'Rate', 'SPAC', 'SVER', 'phCH', 'phDY']);
+  const BASES = new Set(['PBAS', 'P2BA', 'PCON']); // sequence and quality, not words
+  const NAME = new Set(['SMPL', 'SpNm']);
+  const GROUP = new Map(Object.entries(GROUPS).flatMap(([g, list]) => list.map((k) => [k, g])));
+  const CHAR = 2, DATE = 10, TIME = 11, PSTRING = 18, CSTRING = 19, USER = 1024;
+  const NUMBERS = new Set([3, 4, 5, 7, 8, 12, 13]);
+
+  const latin1 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return s; };
+  const ascii = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const fail = (code, message) => Object.assign(new Error(message), { code });
+  const view = (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+
+  // ---------- file format (big-endian, 28-byte directory entries) ----------
+
+  function read(u8) {
+    if (u8.length < 128 || latin1(u8.subarray(0, 4)) !== 'ABIF') throw fail('notabif', 'not an ABIF file');
+    const dv = view(u8), count = dv.getInt32(18), dir = dv.getInt32(26);
+    if (count < 1 || dir < 0 || dir + 28 * count > u8.length) throw fail('truncated', 'file is truncated');
+    const used = [[0, 34], [dir, dir + 28 * count]];
+    const tags = Array.from({ length: count }, (_, i) => {
+      const at = dir + 28 * i, size = dv.getInt32(at + 16), where = size <= 4 ? at + 20 : dv.getInt32(at + 20);
+      if (size < 0 || where < 0 || where + size > u8.length) throw fail('truncated', 'file is truncated');
+      used.push([where, where + size]);
+      return { name: latin1(u8.subarray(at, at + 4)), num: dv.getInt32(at + 4), type: dv.getInt16(at + 8), esize: dv.getInt16(at + 10),
+        n: dv.getInt32(at + 12), data: u8.subarray(where, where + size) };
+    });
+    if (tags.some((t) => t.name === 'DATA' && !NUMBERS.has(t.type))) throw fail('hid', 'encrypted measurements, as in .hid files');
+    return { version: dv.getInt16(4), tags, loose: looseBytes(u8, used) };
+  }
+
+  /** Number of bytes other than zero that no field points to, such as the previous version of an edited field. */
+  function looseBytes(u8, used) {
+    let end = 0, n = 0;
+    for (const [a, b] of [...used.sort((x, y) => x[0] - y[0]), [u8.length, u8.length]]) {
+      for (let i = end; i < a; i++) if (u8[i]) n++;
+      end = Math.max(end, b);
+    }
+    return n;
+  }
+
+  function write({ version, tags }) {
+    const body = tags.reduce((s, t) => s + (t.data.length > 4 ? t.data.length : 0), 128);
+    const out = new Uint8Array(body + 28 * tags.length), dv = view(out);
+    out.set(ascii('ABIF')); dv.setInt16(4, version);
+    out.set(ascii('tdir'), 6); dv.setInt32(10, 1); dv.setInt16(14, 1023); dv.setInt16(16, 28);
+    dv.setInt32(18, tags.length); dv.setInt32(22, 28 * tags.length); dv.setInt32(26, body);
+    let end = 128;
+    tags.forEach((t, i) => {
+      const at = body + 28 * i;
+      out.set(ascii(t.name), at);
+      dv.setInt32(at + 4, t.num); dv.setInt16(at + 8, t.type); dv.setInt16(at + 10, t.esize); dv.setInt32(at + 12, t.n); dv.setInt32(at + 16, t.data.length);
+      if (t.data.length <= 4) out.set(t.data, at + 20);
+      else { dv.setInt32(at + 20, end); out.set(t.data, end); end += t.data.length; }
+    });
+    return out;
+  }
+
+  // ---------- fields ----------
+
+  function decode(u8) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { return latin1(u8); }
+  }
+  /** What a field says, as text. Scrambled and binary fields give their readable parts. */
+  function show(t) {
+    const d = t.data, dv = view(d), pad = (n, w = 2) => String(n).padStart(w, '0');
+    if (t.type === PSTRING) return decode(d.subarray(1, 1 + (d[0] || 0)));
+    if (t.type === CSTRING || t.type === CHAR) return decode(d).replace(/\0+$/, '');
+    if (t.type === DATE && d.length >= 4) return `${pad(dv.getInt16(0), 4)}-${pad(d[2])}-${pad(d[3])}`;
+    if (t.type === TIME && d.length >= 4) return `${pad(d[0])}:${pad(d[1])}:${pad(d[2])}`;
+    if (t.name === 'LANE' && d.length === 2) return String(dv.getInt16(0));
+    return (latin1(d).match(/[ -~]{4,}/g) || []).join(' ');
+  }
+
+  const isText = (t) => [CHAR, PSTRING, CSTRING].includes(t.type);
+  const key = (t) => (GROUP.has(t.name + t.num) ? t.name + t.num : t.name);
+  /** Group of a field, or null for measurements and technical settings that always stay. */
+  function group(t) {
+    const g = GROUP.get(key(t));
+    if (g) return g;
+    if (t.type === DATE || t.type === TIME) return 'date';
+    if (TECHNICAL.has(t.name) || NUMBERS.has(t.type)) return null;
+    return /[^\s\0]/.test(show(t)) ? 'unknown' : null;
+  }
+  const isOn = (t, choice) => { const g = group(t), k = key(t); return g !== null && (choice.has(k) ? choice.get(k) : ON.includes(g)); };
+
+  const pstring = (s) => Uint8Array.of(s.length, ...ascii(s));
+  /** The cleaned field, or null if the field goes completely. Empty text is normal in ABIF files. */
+  function blank(t, code) {
+    const put = (data, n = data.length) => ({ ...t, data, n });
+    const text = (s) => put(t.type === PSTRING ? pstring(s) : t.type === CSTRING ? ascii(s + '\0') : ascii(s));
+    if (NAME.has(t.name) && isText(t)) return text(code);
+    if (t.type === DATE) return put(Uint8Array.of(7, 208, 1, 1), t.n); // 1 January 2000: software may refuse a date of zero
+    if (t.type === TIME) return put(new Uint8Array(4), t.n);
+    if (t.name === 'BCTS' && t.type === PSTRING) return text('2000-01-01 00:00:00 +00:00');
+    if (t.name + t.num === 'HCFG4') { const s = show(t), z = s.replace(/(SerialNumber=)[^;]*/i, '$10'); return text(z !== s ? z : ''); }
+    if (t.type === PSTRING || t.type === CSTRING) return text('');
+    return null;
+  }
+
+  const sampleName = (file) => { const t = file.tags.find((x) => NAME.has(x.name) && show(x).trim()); return t ? show(t).trim() : ''; };
+
+  // ---------- cleaning ----------
+
+  // Words that say nothing about a sample; without this list they would set off the check below.
+  const COMMON = new Set(['sample', 'samples', 'plate', 'comment', 'user', 'currentuser', 'base', 'sequencing', 'analysis', 'default', 'control', 'test', 'data', 'none', 'name', 'forward', 'reverse', 'primer', 'date', 'time']);
+
+  /** Returns the new file, a list of all changes, and removed text that is still somewhere else in the file. */
+  function clean(file, code, choice = new Map(), fileName = '') {
+    const rows = [], tags = [], needles = new Set();
+    const whole = (s) => { if (s.trim().length >= 4) needles.add(s.trim()); };
+    whole(fileName.replace(/\.[^.]*$/, ''));
+    for (const t of file.tags) {
+      const g = group(t), on = isOn(t, choice), now = on ? blank(t, code) : t;
+      if (now) tags.push(now);
+      if (g) rows.push({ tag: t.name + t.num, key: key(t), group: g, on, was: show(t), now: now ? show(now) : null, binary: t.type === 1 || t.type >= USER });
+      if (on && ['sample', 'person', 'run', 'machine', 'unknown'].includes(g) && isText(t) && !['SMLt', 'SMED'].includes(t.name)) { // a polymer lot is often just 'POP6'
+        whole(show(t));
+        if (g === 'sample' || g === 'person') show(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !COMMON.has(w.toLowerCase())).forEach((w) => needles.add(w));
+      }
+    }
+    const bytes = write({ version: file.version, tags });
+    return { bytes, rows, left: leftovers(read(bytes), needles, choice) };
+  }
+
+  /** Looks for removed text in every field that stayed, read back from the file that will be saved. */
+  function leftovers(file, needles, choice) {
+    const found = [];
+    for (const t of file.tags) {
+      if (BASES.has(t.name) || isOn(t, choice)) continue;
+      const forms = NUMBERS.has(t.type) ? [latin1(t.data)] : [latin1(t.data), show(t), latin1(t.data).replace(/\0/g, '')]; // the last one finds UTF-16
+      const hay = forms.join('\n').toLowerCase();
+      for (const s of needles) {
+        if (NUMBERS.has(t.type) && s.length < 6) continue; // in thousands of measurements a short text turns up by chance
+        if (hay.includes(s.toLowerCase())) found.push({ tag: t.name + t.num, key: key(t), text: s, fixable: group(t) !== null });
+      }
+    }
+    return found;
+  }
+
+  // ---------- batch ----------
+
+  /** Files of the same sample get the same code, so that replicates stay recognisable. */
+  function codes(names, prefix) {
+    const seen = new Map(), width = Math.max(3, String(names.length).length);
+    return names.map((name, i) => {
+      const id = name || `\0${i}`;
+      if (!seen.has(id)) seen.set(id, prefix + String(seen.size + 1).padStart(width, '0'));
+      return seen.get(id);
+    });
+  }
+  const safe = (s) => s.normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(0, 60);
+  /** New file names; a second file with the same code gets _2. */
+  function fileNames(list) { // list of { code, old }
+    const used = new Set();
+    return list.map(({ code, old }) => {
+      const ext = (old.match(/\.(ab1|abi|fsa)$/i) || ['.ab1'])[0].toLowerCase();
+      let name = code + ext;
+      for (let k = 2; used.has(name.toLowerCase()); k++) name = `${code}_${k}${ext}`;
+      used.add(name.toLowerCase());
+      return name;
+    });
+  }
+  /** CSV for Excel. A text that Excel would run as a formula gets an apostrophe. */
+  const csv = (rows, sep) => '\ufeff' + rows.map((r) => r.map((v) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`).join(sep)).join('\r\n') + '\r\n';
+
+  // ---------- zip (stored, no compression, no real dates) ----------
+
+  const CRC = Uint32Array.from({ length: 256 }, (_, c) => { for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); return c; });
+  const crc32 = (u8) => { let c = ~0; for (const v of u8) c = CRC[(c ^ v) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  function zip(files) {
+    const parts = [], dir = [];
+    let at = 0, dirSize = 0;
+    for (const { name, data } of files) {
+      const nm = new TextEncoder().encode(name), local = new DataView(new ArrayBuffer(30)), central = new DataView(new ArrayBuffer(46));
+      const common = [[20, 2], [0x800, 2], [0, 2], [0, 2], [33, 2], [crc32(data), 4], [data.length, 4], [data.length, 4], [nm.length, 2]];
+      const put = (dv, o) => common.forEach(([v, s]) => { s === 2 ? dv.setUint16(o, v, true) : dv.setUint32(o, v, true); o += s; });
+      local.setUint32(0, 0x04034b50, true); put(local, 4);
+      central.setUint32(0, 0x02014b50, true); central.setUint16(4, 20, true); put(central, 6); central.setUint32(42, at, true);
+      parts.push(new Uint8Array(local.buffer), nm, data);
+      dir.push(new Uint8Array(central.buffer), nm);
+      at += 30 + nm.length + data.length; dirSize += 46 + nm.length;
+    }
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, dirSize, true); end.setUint32(16, at, true);
+    return [...parts, ...dir, new Uint8Array(end.buffer)];
+  }
+
+  return { read, write, show, group, key, clean, sampleName, codes, safe, fileNames, csv, zip, groups: Object.keys(GROUPS), isOnByDefault: (g) => ON.includes(g) };
+})();
+</script>
+<script>
+/* Made-up files, for the example button and the tests. No real sample or person is in here. */
+globalThis.Example = (() => {
+  'use strict';
+  const enc = (s) => new TextEncoder().encode(s);
+  const p = (name, num, s) => ({ name, num, type: 18, esize: 1, n: enc(s).length + 1, data: Uint8Array.of(enc(s).length, ...enc(s)) });
+  const c = (name, num, s) => ({ name, num, type: 19, esize: 1, n: enc(s).length + 1, data: Uint8Array.of(...enc(s), 0) });
+  const chars = (name, num, s) => ({ name, num, type: 2, esize: 1, n: s.length, data: enc(s) });
+  const raw = (name, num, type, ...data) => ({ name, num, type, esize: 4, n: 1, data: Uint8Array.from(data) });
+  function signal(num, shift) {
+    const dv = new DataView(new ArrayBuffer(4000));
+    for (let i = 0; i < 2000; i++) dv.setInt16(2 * i, Math.round(20 + 900 * Math.exp(-0.5 * ((((i + shift) % 52) - 26) / 3.4) ** 2)));
+    return { name: 'DATA', num, type: 4, esize: 2, n: 2000, data: new Uint8Array(dv.buffer) };
+  }
+  function tags({ sample, well, comment, fsa, protocol }) {
+    return [
+      ...(fsa ? [1, 2, 3, 4] : [9, 10, 11, 12]).map((n, i) => signal(n, i * 13)),
+      ...(fsa ? [p('SpNm', 1, sample), p('StdF', 1, 'GS500LIZ'), c('PANL', 1, 'Identifiler_v2'), c('UDEF', 1, 'zaak 2026-014')]
+        : [p('SMPL', 1, sample), chars('FWO_', 1, 'GATC'), chars('PBAS', 2, 'ACGTACGTAC')]),
+      p('CMNT', 1, comment), p('CTTL', 1, 'Comment:'), p('LIMS', 1, 'a2de3f04ac0211dd9a0600065bddb0ed'),
+      c('CTID', 1, 'Plaat_Voorbeeld_7'), c('CTNM', 1, 'Plaat_Voorbeeld_7'), c('CTOw', 1, 'F. Bakker'), p('User', 1, 'fbakker'),
+      c('RunN', 1, 'Run_Lab2_2026-11-03_14-03_0512'), p('TUBE', 1, well), c('RPrN', 1, protocol),
+      p('MCHN', 1, 'SeqStudio-0000-001'), c('HCFG', 4, 'UnitID=3;ArraySize=4;SerialNumber=0000-001;'),
+      raw('RUND', 1, 10, 7, 234, 11, 3), raw('RUNT', 1, 11, 14, 3, 18, 0), p('SVER', 1, '3.0'),
+    ];
+  }
+  function run() {
+    const file = (name, o) => ({ name, bytes: Abif.write({ version: 101, tags: tags(o) }) });
+    return [
+      file('Jansen_E_HV1_F.ab1', { sample: 'Jansen_E_HV1_F', well: 'A1', comment: 'afname 3 november, E. Jansen', protocol: 'BDTv3_Run' }),
+      file('Jansen_E_STR.fsa', { sample: 'Jansen_E_STR', well: 'B1', comment: 'afname 3 november, E. Jansen', fsa: true, protocol: 'STR_Jansen' }),
+      file('Jansen_E_STR_herhaling.fsa', { sample: 'Jansen_E_STR', well: 'C1', comment: 'herhaling', fsa: true, protocol: 'STR_Run' }),
+      file('Ladder.fsa', { sample: 'Ladder', well: 'D1', comment: '', fsa: true, protocol: 'STR_Run' }),
+    ];
+  }
+  return { p, c, chars, raw, signal, tags, run };
+})();
+</script>
+<script>
+'use strict';
+globalThis.TEXT = {
+  nl: {
+    app: 'Trace-anonimiseerder', choose: 'Open .ab1 of .fsa', folder: 'Open een map',
+    startTitle: 'De naam zit ook in het bestand zelf',
+    startText: 'Een .ab1- of .fsa-bestand hernoemen is niet genoeg: de samplenaam, de gebruiker, de plaat en de datum staan ook binnenin. Dit programma haalt ze eruit. Sleep je bestanden of een hele map in dit venster.',
+    example: 'Open het voorbeeld', privacy: 'Je bestanden blijven op je eigen computer. Het origineel verandert niet.',
+    prefix: 'Nieuwe namen beginnen met',
+    count: '{n} bestanden', count1: '1 bestand', bad: '{n} niet te lezen', done: 'Klaar. {n} geopend.', dup: '{n} al open, overgeslagen.', none: 'Geen .ab1- of .fsa-bestanden gevonden.', busy: 'Bezig met openen.', dropFailed: 'Deze browser kan een gesleepte map hier niet lezen. Gebruik de knop Open een map.',
+    save: 'Geanonimiseerde bestanden opslaan', saveKey: 'Sleutellijst opslaan',
+    saved: 'Opgeslagen: {n}. Controleer één bestand in je eigen software voordat je alles deelt.', savedKey: 'Sleutellijst opgeslagen. Deel die niet: hij koppelt de nieuwe namen aan de oude.',
+    names: 'Nieuwe namen', namesText: 'Bestanden met dezelfde samplenaam krijgen dezelfde nieuwe naam. Klik op een bestand om te zien wat erin staat.',
+    fields: 'Wat er in dit bestand staat', fieldsText: 'Aangevinkt wordt verwijderd, in alle geopende bestanden.',
+    file: 'Bestand', sample: 'Samplenaam', code: 'Nieuwe naam', codeFor: 'Nieuwe naam voor {s}', noName: 'geen naam', check: 'Nakijken', fine: 'In orde',
+    field: 'Veld', was: 'Nu', now: 'Wordt', empty: 'leeg', gone: 'verwijderd', same: 'blijft',
+    left: 'Deze verwijderde tekst staat nog ergens anders in het bestand:', leftItem: '“{s}” in {f}', leftFix: 'Ook verwijderen', leftNo: 'Dit veld kan het programma niet aanpassen. Kijk of het een naam is.',
+    leftAll: 'Bij {n} van de {m} bestanden staat verwijderde tekst nog in een ander veld.', leftNone: 'De verwijderde tekst komt in geen enkel ander veld meer voor.',
+    loose: 'Er zitten {n} losse bytes in dit bestand waar geen veld naar verwijst, zoals een oude versie van een veld. Die gaan niet mee.',
+    binary: 'geen gewone tekst', twice: 'Deze naam wordt ook voor een ander sample gebruikt.',
+    hid: 'een .hid-bestand bevat ook een versleutelde kopie en kan hier niet worden geanonimiseerd', notabif: 'geen .ab1- of .fsa-bestand', truncated: 'beschadigd of niet compleet', unknownError: 'niet te lezen',
+    keyHead: ['Oud bestand', 'Oude samplenaam', 'Nieuw bestand', 'Nieuwe samplenaam'],
+    groups: { sample: 'Sample', person: 'Personen', run: 'Plaat en run', date: 'Datum en tijd', machine: 'Apparaat', analysis: 'Oude analyse in GeneScan', unknown: 'Onbekende tekstvelden', well: 'Plek op de plaat', protocol: 'Protocollen en instellingen' },
+    tags: { SMPL: 'Samplenaam', SpNm: 'Samplenaam', CMNT: 'Opmerking', CTTL: 'Titel van de opmerking', LIMS: 'Volgnummer van het sample', SPEC: 'Naam van het specimen', UDEF: 'Eigen veld', User: 'Gebruiker', CTOw: 'Eigenaar van de plaat', CTow: 'Eigenaar van de plaat', RGOw: 'Eigenaar van de resultaten', AUDT: 'Logboek van wijzigingen', CTID: 'Barcode van de plaat', CTNM: 'Naam van de plaat', RunN: 'Naam van de run', RGNm: 'Resultatengroep', RGCm: 'Opmerking bij de resultatengroep', PROJ: 'Project', PRJT: 'Projectsjabloon', RUND: 'Datum van de run', RUNT: 'Tijd van de run', BCTS: 'Tijdstip van het basecallen', MCHN: 'Naam en serienummer', HCFG4: 'Serienummer in de instellingen', SMLt: 'Lotnummer van het polymeer', SMED: 'Houdbaarheid van het polymeer', TUBE: 'Well', LANE: 'Capillair', RPrN: 'Runprotocol', RMdN: 'Runmodule', RMdX: 'Instellingen van de runmodule', MODF: 'Bestand van de runmodule', APrN: 'Analyseprotocol', APrX: 'Instellingen van de analyse', APFN: 'Bestand van de analyse', ANME: 'Analysemethode', PANL: 'Panel', STYP: 'Soort sample', StdF: 'Size standard', SnpS: 'SNP-set', MTXF: 'Matrixbestand', LAST: 'Laatste analyse-instellingen', PEAK: 'Pieklijst', STAT: 'Status van de analyse', PRMS: 'Instellingen', SdCs: 'IJklijn', SdIC: 'IJklijn', LANS: 'Instellingen per capillair' },
+    
+    limits: ['Het DNA-profiel of de sequentie zelf blijft staan. Die kan nog steeds naar een persoon leiden. Overleg dus met je begeleider voordat je echte casusdata deelt.',
+      'Met de sleutellijst zijn de nieuwe namen terug te koppelen. Voor wie die lijst heeft, zijn de gegevens volgens de AVG gepseudonimiseerd en niet anoniem.',
+      'Protocolnamen en de plek op de plaat blijven staan, tenzij je ze aanvinkt. Kijk of er namen in staan.',
+      'De controle zoekt naar de verwijderde tekst. Een bijnaam of afkorting in een ander veld herkent hij niet.',
+      'Oude .fsa-bestanden kunnen een pieklijst uit GeneScan bevatten. Die gaat weg, omdat er resten computergeheugen in kunnen staan. De ruwe metingen blijven.',
+      'Datums worden 1 januari 2000 en tijden 00:00:00, omdat software een lege datum kan weigeren.',
+      'De bestanden zijn getest met Biopython, niet met GeneMapper of Sequencing Analysis. Probeer eerst één bestand.'],
+  },
+  en: {
+    app: 'Trace Anonymiser', choose: 'Open .ab1 or .fsa', folder: 'Open a folder',
+    startTitle: 'The name is inside the file too',
+    startText: 'Renaming an .ab1 or .fsa file is not enough: the sample name, user, plate and date are also stored inside it. This program takes them out. Drop your files or a whole folder in this window.',
+    example: 'Open the example', privacy: 'Your files stay on your own computer. The original does not change.',
+    prefix: 'New names start with',
+    count: '{n} files', count1: '1 file', bad: '{n} unreadable', done: 'Done. {n} opened.', dup: '{n} already open, skipped.', none: 'No .ab1 or .fsa files found.', busy: 'Opening files.', dropFailed: 'This browser cannot read a dropped folder here. Use the Open a folder button.',
+    save: 'Save anonymised files', saveKey: 'Save key list',
+    saved: 'Saved: {n}. Check one file in your own software before you share them all.', savedKey: 'Key list saved. Do not share it: it links the new names to the old ones.',
+    names: 'New names', namesText: 'Files with the same sample name get the same new name. Click a file to see what is in it.',
+    fields: 'What is in this file', fieldsText: 'Ticked fields are removed, in all open files.',
+    file: 'File', sample: 'Sample name', code: 'New name', codeFor: 'New name for {s}', noName: 'no name', check: 'Check', fine: 'Fine',
+    field: 'Field', was: 'Now', now: 'Becomes', empty: 'empty', gone: 'removed', same: 'stays',
+    left: 'This removed text is still somewhere else in the file:', leftItem: '“{s}” in {f}', leftFix: 'Remove this too', leftNo: 'The program cannot change this field. Check whether it is a name.',
+    leftAll: 'In {n} of the {m} files, removed text is still in another field.', leftNone: 'The removed text is not in any other field.',
+    loose: 'This file has {n} loose bytes that no field points to, such as an old version of a field. They are left out.',
+    binary: 'not plain text', twice: 'This name is also used for another sample.',
+    hid: 'a .hid file also holds an encrypted copy and cannot be anonymised here', notabif: 'not an .ab1 or .fsa file', truncated: 'damaged or incomplete', unknownError: 'cannot be read',
+    keyHead: ['Old file', 'Old sample name', 'New file', 'New sample name'],
+    groups: { sample: 'Sample', person: 'People', run: 'Plate and run', date: 'Date and time', machine: 'Instrument', analysis: 'Old GeneScan analysis', unknown: 'Unknown text fields', well: 'Position on the plate', protocol: 'Protocols and settings' },
+    tags: { SMPL: 'Sample name', SpNm: 'Sample name', CMNT: 'Comment', CTTL: 'Comment title', LIMS: 'Sample tracking ID', SPEC: 'Specimen name', UDEF: 'User-defined field', User: 'User', CTOw: 'Plate owner', CTow: 'Plate owner', RGOw: 'Results group owner', AUDT: 'Log of changes', CTID: 'Plate barcode', CTNM: 'Plate name', RunN: 'Run name', RGNm: 'Results group', RGCm: 'Results group comment', PROJ: 'Project', PRJT: 'Project template', RUND: 'Run date', RUNT: 'Run time', BCTS: 'Time of basecalling', MCHN: 'Name and serial number', HCFG4: 'Serial number in the settings', SMLt: 'Polymer lot number', SMED: 'Polymer expiry date', TUBE: 'Well', LANE: 'Capillary', RPrN: 'Run protocol', RMdN: 'Run module', RMdX: 'Run module settings', MODF: 'Run module file', APrN: 'Analysis protocol', APrX: 'Analysis settings', APFN: 'Analysis file', ANME: 'Analysis method', PANL: 'Panel', STYP: 'Sample type', StdF: 'Size standard', SnpS: 'SNP set', MTXF: 'Matrix file', LAST: 'Last analysis settings', PEAK: 'Peak table', STAT: 'Analysis status', PRMS: 'Settings', SdCs: 'Sizing curve', SdIC: 'Sizing curve', LANS: 'Settings per capillary' },
+    
+    limits: ['The DNA profile or sequence itself stays. It can still lead to a person. Ask your supervisor before you share real case data.',
+      'The key list can link the new names back to the old ones. For anyone who has that list, the data is pseudonymised under the GDPR, not anonymous.',
+      'Protocol names and the position on the plate stay unless you tick them. Check them for names.',
+      'The check looks for the removed text. It does not recognise a nickname or abbreviation in another field.',
+      'Old .fsa files can hold a GeneScan peak table. It is removed, because it can contain stray pieces of computer memory. The raw measurements stay.',
+      'Dates become 1 January 2000 and times 00:00:00, because software may refuse an empty date.',
+      'The files were tested with Biopython, not with GeneMapper or Sequencing Analysis. Try one file first.'],
+  },
+};
+</script>
+<script>
+'use strict';
+// The shared parts ($, el, t, language, storage, download, updates) come from kit.js.
+const fieldName = (key) => TEXT[lang].tags[key];
+
+let files = []; // { old, size, file, name, id, code, result }
+let bad = [], current = null, message = null, nextId = 0, unsaved = false; // unsaved: typed names that are not in a saved file yet
+const typed = new Map(); // sample id -> name typed by the user
+const choice = new Map(); // field -> remove or keep, where the user changed it
+
+// ---------- state ----------
+
+function recompute() {
+  const prefix = Abif.safe($('prefix').value);
+  const auto = Abif.codes(files.map((f) => f.id), prefix);
+  files.forEach((f, i) => { f.code = typed.get(f.id) || auto[i]; f.result = Abif.clean(f.file, f.code, choice, f.old); });
+  render();
+}
+const groupOf = (row) => TEXT[lang].groups[row.group];
+
+async function add(list) {
+  message = ['busy']; render();
+  await new Promise((r) => setTimeout(r)); // lets the message appear
+  let n = 0, dup = 0;
+  bad = [];
+  for (const { name, bytes } of list) {
+    if (files.some((f) => f.old === name && same(f.bytes, bytes))) { dup++; continue; }
+    if (/\.hid$/i.test(name)) { bad.push([name, 'hid']); continue; }
+    try {
+      const file = Abif.read(bytes), sample = Abif.sampleName(file);
+      files.push({ old: name, bytes, file, name: sample, id: sample || `\0${nextId++}` });
+      n++;
+    } catch (e) { bad.push([name, TEXT[lang][e.code] ? e.code : 'unknownError']); }
+  }
+  files.sort((a, b) => a.old.localeCompare(b.old, undefined, { numeric: true }));
+  current = files.includes(current) ? current : files[0] || null;
+  message = !list.length ? ['none'] : ['done', { n }, dup];
+  recompute();
+}
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const wanted = (name) => /\.(ab1|abi|fsa|hid)$/i.test(name); // .hid only to say why it is refused
+const load = async (list) => add(await Promise.all([...list].filter((f) => wanted(f.name)).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
+
+// ---------- save ----------
+
+const newNames = () => Abif.fileNames(files);
+function save() {
+  const names = newNames();
+  if (files.length === 1) download(names[0], files[0].result.bytes, 'application/octet-stream');
+  else download(lang === 'nl' ? 'geanonimiseerd.zip' : 'anonymised.zip', new Blob(Abif.zip(files.map((f, i) => ({ name: names[i], data: f.result.bytes })))), 'application/zip');
+  unsaved = false;
+  message = ['saved', { n: files.length === 1 ? t('count1') : t('count', { n: files.length }) }];
+  renderStatus();
+}
+function saveKey() {
+  const names = newNames();
+  download(lang === 'nl' ? 'sleutellijst_NIET_DELEN.csv' : 'key_list_DO_NOT_SHARE.csv',
+    Abif.csv([TEXT[lang].keyHead, ...files.map((f, i) => [f.old, f.name, names[i], f.code])], lang === 'nl' ? ';' : ','));
+  message = ['savedKey'];
+  renderStatus();
+}
+
+// ---------- screen ----------
+
+function render() {
+  $('start').hidden = files.length > 0;
+  $('work').hidden = !files.length;
+  $('clear').disabled = !files.length && !bad.length;
+  renderStatus();
+  if (!files.length) return;
+  const flagged = files.filter((f) => f.result.left.length).length;
+  $('verdict').textContent = flagged ? t('leftAll', { n: flagged, m: files.length }) : t('leftNone');
+  $('verdict').className = flagged ? 'warn' : 'good';
+  renderNames();
+  renderFields();
+}
+function renderStatus() {
+  $('status').textContent = message ? [t(message[0], message[1]), message[2] ? t('dup', { n: message[2] }) : '', bad.length ? t('bad', { n: bad.length }) + ':' : ''].filter(Boolean).join(' ') : '';
+  $('bad').replaceChildren(...bad.map(([name, code]) => el('li', {}, `${name}: ${t(code)}`)));
+}
+function renderNames() {
+  const owner = new Map(), twice = new Set();
+  for (const f of files) { const c = f.code.toLowerCase(); if (owner.has(c) && owner.get(c) !== f.id) twice.add(c); owner.set(c, f.id); }
+  $('nameRows').replaceChildren(...files.map((f, i) => {
+    const input = el('input', { type: 'text', value: f.code, maxLength: 60, spellcheck: false, autocomplete: 'off', id: 'code' + i });
+    input.setAttribute('aria-label', t('codeFor', { s: f.old }));
+    input.onchange = () => { const c = Abif.safe(input.value); unsaved = true; if (c) typed.set(f.id, c); else typed.delete(f.id); recompute(); };
+    const pick = el('button', { type: 'button', className: 'link', onclick: () => { current = f; $('fieldPane').scrollTop = 0; renderNames(); renderFields(); $('nameRows').querySelector('[aria-current=true] button').focus(); } }, f.old);
+    const row = el('tr', {}, el('td', {}, pick), el('td', { className: f.name ? '' : 'dim' }, f.name || t('noName')),
+      el('td', {}, input, ...(twice.has(f.code.toLowerCase()) ? [el('small', { className: 'warn' }, t('twice'))] : [])),
+      el('td', {}, el('span', { className: f.result.left.length ? 'warn' : 'good' }, t(f.result.left.length ? 'check' : 'fine'))));
+    row.setAttribute('aria-current', f === current);
+    return row;
+  }));
+}
+const short = (s) => (s.length > 160 ? s.slice(0, 160) + '…' : s);
+function renderFields() {
+  const { rows, left } = current.result;
+  $('fileName').textContent = current.old;
+  $('loose').hidden = !current.file.loose;
+  $('loose').textContent = t('loose', { n: current.file.loose.toLocaleString(lang) });
+  // One line per field and value: the four run dates are one field.
+  const byKey = new Map();
+  for (const r of rows) byKey.set(r.key, [...(byKey.get(r.key) || []), r]);
+  const once = (list) => [...new Set(list)].map(short).join(', ');
+  const body = [];
+  for (const g of Abif.groups) {
+    const keys = [...byKey].filter(([, r]) => r[0].group === g && r.some((x) => x.was || x.binary));
+    if (keys.length) body.push(el('tr', { className: 'group' }, el('th', { colSpan: 4, scope: 'colgroup' }, groupOf({ group: g }))));
+    for (const [key, list] of keys) {
+      const id = 'f_' + key, on = list[0].on;
+      const box = el('input', { type: 'checkbox', checked: on, id });
+      box.onchange = () => { choice.set(key, box.checked); recompute(); $(id).focus(); };
+      const was = list[0].binary ? el('i', {}, t('binary')) : once(list.map((r) => r.was));
+      const now = !on ? el('span', { className: 'dim' }, t('same')) : list[0].now === null ? el('i', {}, t('gone')) : once(list.map((r) => r.now)) || el('i', {}, t('empty'));
+      const flag = left.some((x) => x.key === key);
+      body.push(el('tr', { className: flag ? 'flag' : '' }, el('td', {}, box), el('td', {}, el('label', { htmlFor: id }, fieldName(key) || key, ' ', el('code', {}, key))),
+        el('td', { className: on ? 'was' : '' }, was), el('td', {}, now)));
+    }
+  }
+  $('fieldRows').replaceChildren(...body);
+  $('left').hidden = !left.length;
+  $('leftList').replaceChildren(...left.map((x) => {
+    const li = el('li', {}, t('leftItem', { s: x.text, f: `${fieldName(x.key) || x.key} (${x.tag})` }) + ' ');
+    if (x.fixable) li.append(el('button', { type: 'button', onclick: () => { choice.set(x.key, true); recompute(); $('f_' + x.key)?.focus(); } }, t('leftFix')));
+    else li.append(el('span', { className: 'dim' }, t('leftNo')));
+    return li;
+  }));
+}
+
+// ---------- controls ----------
+
+for (const id of ['files', 'folder']) $(id).onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await load(list); } };
+$('example').onclick = () => add(Example.run());
+$('prefix').value = 'sample_';
+$('prefix').onchange = () => { $('prefix').value = Abif.safe($('prefix').value); if (files.length) recompute(); };
+$('save').onclick = save;
+$('saveKey').onclick = saveKey;
+addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); }); // Clear and an update both reload the page
+
+// Chrome and Edge refuse the older way (walk) on a page that was opened from disk, so handles come first.
+async function walkHandle(handle) {
+  if (handle.kind === 'file') return [await handle.getFile()];
+  const out = [];
+  for await (const child of handle.values()) out.push(...await walkHandle(child));
+  return out;
+}
+async function walk(entry) {
+  if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
+  const reader = entry.createReader(), out = [];
+  for (;;) { // readEntries gives at most 100 at a time
+    const part = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!part.length) return out;
+    for (const e of part) out.push(...await walk(e));
+  }
+}
+let depth = 0;
+const hint = (on) => { $('hint').hidden = !on; };
+addEventListener('dragenter', (e) => { e.preventDefault(); depth++; hint(true); });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => {
+  e.preventDefault(); depth = 0; hint(false);
+  const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file'); // read them all before the first await
+  if (!items.length) return;
+  seal();
+  const ways = items.map((i) => [i.getAsFileSystemHandle?.(), i.webkitGetAsEntry?.(), i.getAsFile()]);
+  let missed = false;
+  const lists = await Promise.all(ways.map(async ([handle, entry, file]) => {
+    try { return await walkHandle(await handle); } catch { /* Firefox and Safari have no handles */ }
+    try { return await walk(entry); } catch { /* a single file still works below */ }
+    if (entry?.isDirectory !== false) { missed = true; return []; }
+    return [file];
+  }));
+  await load(lists.flat());
+  if (missed) { message = ['dropFailed']; renderStatus(); }
+});
+start();
+</script>
+</body>
+</html>
